@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Personal Finance Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6fb; --card: #fff; --text: #182230; --muted: #687386;
+      --primary: #5b5bd6; --green: #15966b; --red: #d94b5b; --border: #e7eaf1;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Inter, Arial, sans-serif; background: var(--bg); color: var(--text); }
+    .container { width: min(1120px, 94%); margin: 32px auto; }
+    header { display:flex; justify-content:space-between; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:24px; }
+    h1 { margin:0; font-size: clamp(24px, 4vw, 32px); }
+    .subtitle { color:var(--muted); margin:7px 0 0; }
+    button, input, select { font: inherit; }
+    button { border:0; border-radius:10px; padding:11px 15px; cursor:pointer; background:var(--primary); color:#fff; font-weight:600; }
+    button:hover { filter:brightness(.95); }
+    .secondary { background:#eef0ff; color:var(--primary); }
+    .danger { background:#fff0f1; color:var(--red); padding:7px 10px; }
+    .cards { display:grid; grid-template-columns:repeat(3, 1fr); gap:16px; margin-bottom:18px; }
+    .card, .panel { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:20px; box-shadow:0 5px 18px rgba(30,45,75,.035); }
+    .metric-label { color:var(--muted); font-size:14px; }
+    .metric { font-size:clamp(23px, 3vw, 30px); font-weight:750; margin-top:10px; }
+    .income { color:var(--green); } .expense { color:var(--red); }
+    .toolbar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin:18px 0; }
+    .toolbar select { min-width:160px; }
+    .content-grid { display:grid; grid-template-columns:1.1fr .9fr; gap:16px; }
+    h2 { font-size:18px; margin:0 0 16px; }
+    .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    label { display:block; color:var(--muted); font-size:13px; margin-bottom:6px; }
+    input, select { width:100%; border:1px solid var(--border); border-radius:9px; padding:11px; background:#fff; color:var(--text); }
+    .full { grid-column:1/-1; }
+    .form-actions { display:flex; gap:9px; margin-top:14px; }
+    .table-wrap { overflow-x:auto; }
+    table { border-collapse:collapse; width:100%; min-width:520px; }
+    th, td { text-align:left; padding:12px 9px; border-bottom:1px solid var(--border); font-size:14px; }
+    th { color:var(--muted); font-weight:600; }
+    .type-pill { display:inline-block; padding:5px 9px; border-radius:20px; font-size:12px; }
+    .pill-income { background:#e8f7f1; color:var(--green); }
+    .pill-expense { background:#fff0f1; color:var(--red); }
+    .empty { color:var(--muted); text-align:center; padding:24px; }
+    .chart-box { height:260px; position:relative; }
+    .note { color:var(--muted); font-size:12px; line-height:1.5; margin-top:15px; }
+    @media(max-width:760px) { .cards { grid-template-columns:1fr; } .content-grid { grid-template-columns:1fr; } }
+    @media(max-width:460px) { .form-grid { grid-template-columns:1fr; } .full { grid-column:auto; } .container { margin:20px auto; } }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <div>
+        <h1>Personal Finance Dashboard</h1>
+        <p class="subtitle">Understand your money. Track every rupee.</p>
+      </div>
+      <button class="secondary" id="exportBtn">Export CSV</button>
+    </header>
+
+    <section class="cards">
+      <article class="card"><div class="metric-label">Total Balance</div><div class="metric" id="balance">₹0</div></article>
+      <article class="card"><div class="metric-label">Total Income</div><div class="metric income" id="incomeTotal">₹0</div></article>
+      <article class="card"><div class="metric-label">Total Expenses</div><div class="metric expense" id="expenseTotal">₹0</div></article>
+    </section>
+
+    <div class="toolbar">
+      <div><strong>Overview</strong><div class="subtitle">Your selected month's activity</div></div>
+      <select id="monthFilter" aria-label="Filter by month"><option value="all">All months</option></select>
+    </div>
+
+    <section class="content-grid">
+      <article class="panel">
+        <h2>Add a transaction</h2>
+        <form id="transactionForm">
+          <div class="form-grid">
+            <div><label for="type">Type</label><select id="type"><option value="expense">Expense</option><option value="income">Income</option></select></div>
+            <div><label for="amount">Amount (₹)</label><input id="amount" type="number" min="0.01" step="0.01" placeholder="e.g. 500" required /></div>
+            <div><label for="category">Category</label><select id="category"><option>Food</option><option>Transport</option><option>Shopping</option><option>Bills</option><option>Education</option><option>Health</option><option>Salary</option><option>Freelance</option><option>Other</option></select></div>
+            <div><label for="date">Date</label><input id="date" type="date" required /></div>
+            <div class="full"><label for="description">Description</label><input id="description" type="text" maxlength="70" placeholder="e.g. Lunch, monthly salary..." required /></div>
+          </div>
+          <div class="form-actions"><button type="submit">Add transaction</button><button type="reset" class="secondary">Clear</button></div>
+        </form>
+        <p class="note">Your entries are saved in this browser using local storage. They are not uploaded to a server.</p>
+      </article>
+
+      <article class="panel">
+        <h2>Income vs expenses</h2>
+        <div class="chart-box"><canvas id="summaryChart"></canvas></div>
+      </article>
+
+      <article class="panel">
+        <h2>Expense by category</h2>
+        <div class="chart-box"><canvas id="categoryChart"></canvas></div>
+      </article>
+
+      <article class="panel">
+        <h2>Recent transactions</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Amount</th><th></th></tr></thead>
+            <tbody id="transactionRows"></tbody>
+          </table>
+          <div class="empty" id="emptyMessage">No transactions yet. Add your first one above.</div>
+        </div>
+      </article>
+    </section>
+  </main>
+
+<script>
+  const STORAGE_KEY = "personalFinanceTransactionsV1";
+  let transactions = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+  let summaryChart, categoryChart;
+
+  const $ = (id) => document.getElementById(id);
+  const money = (value) => new Intl.NumberFormat("en-IN", {
+    style: "currency", currency: "INR", maximumFractionDigits: 2
+  }).format(value);
+
+  $("date").value = new Date().toISOString().slice(0, 10);
+
+  function save() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+  }
+
+  function selectedTransactions() {
+    const month = $("monthFilter").value;
+    return month === "all" ? transactions : transactions.filter(t => t.date.slice(0, 7) === month);
+  }
+
+  function refreshMonthOptions() {
+    const select = $("monthFilter");
+    const previous = select.value;
+    const months = [...new Set(transactions.map(t => t.date.slice(0, 7)))].sort().reverse();
+    select.innerHTML = '<option value="all">All months</option>';
+    months.forEach(month => {
+      const option = document.createElement("option");
+      option.value = month;
+      option.textContent = new Date(month + "-02").toLocaleDateString("en-IN", {month:"long", year:"numeric"});
+      select.appendChild(option);
+    });
+    select.value = months.includes(previous) ? previous : "all";
+  }
+
+  function render() {
+    const data = selectedTransactions();
+    const income = data.filter(t => t.type === "income").reduce((sum, t) => sum + t.amount, 0);
+    const expenses = data.filter(t => t.type === "expense").reduce((sum, t) => sum + t.amount, 0);
+    $("balance").textContent = money(income - expenses);
+    $("incomeTotal").textContent = money(income);
+    $("expenseTotal").textContent = money(expenses);
+
+    const rows = $("transactionRows");
+    rows.innerHTML = "";
+    $("emptyMessage").style.display = data.length ? "none" : "block";
+    [...data].sort((a,b) => b.date.localeCompare(a.date)).forEach(t => {
+      const tr = document.createElement("tr");
+      const date = document.createElement("td"); date.textContent = t.date;
+      const desc = document.createElement("td"); desc.textContent = t.description;
+      const cat = document.createElement("td"); cat.textContent = t.category;
+      const amount = document.createElement("td");
+      amount.textContent = (t.type === "income" ? "+" : "−") + money(t.amount);
+      amount.className = t.type;
+      const action = document.createElement("td");
+      const del = document.createElement("button"); del.textContent = "Delete"; del.className = "danger";
+      del.addEventListener("click", () => {
+        transactions = transactions.filter(item => item.id !== t.id);
+        save(); refreshMonthOptions(); render();
+      });
+      action.appendChild(del);
+      [date, desc, cat, amount, action].forEach(td => tr.appendChild(td));
+      rows.appendChild(tr);
+    });
+
+    updateCharts(data, income, expenses);
+  }
+
+  function updateCharts(data, income, expenses) {
+    // Keep transaction entry working even if the Chart.js CDN cannot load.
+    if (typeof Chart === "undefined") {
+      $("summaryChart").style.display = "none";
+      $("categoryChart").style.display = "none";
+      return;
+    }
+    $("summaryChart").style.display = "block";
+    $("categoryChart").style.display = "block";
+    if (summaryChart) summaryChart.destroy();
+    if (categoryChart) categoryChart.destroy();
+    summaryChart = new Chart($("summaryChart"), {
+      type: "doughnut",
+      data: { labels: ["Income", "Expenses"], datasets: [{ data: [income, expenses], backgroundColor: ["#15966b", "#d94b5b"], borderWidth: 0 }] },
+      options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{position:"bottom"} } }
+    });
+    const totals = {};
+    data.filter(t => t.type === "expense").forEach(t => totals[t.category] = (totals[t.category] || 0) + t.amount);
+    categoryChart = new Chart($("categoryChart"), {
+      type: "bar",
+      data: { labels: Object.keys(totals), datasets: [{ label:"Expenses (₹)", data:Object.values(totals), backgroundColor:"#6868df", borderRadius:6 }] },
+      options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}} }
+    });
+  }
+
+  $("transactionForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const amount = Number($("amount").value);
+    const description = $("description").value.trim();
+    const date = $("date").value;
+    if (!Number.isFinite(amount) || amount <= 0 || !description || !date) {
+      alert("Please enter a valid amount, description and date."); return;
+    }
+    transactions.push({
+      id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random())),
+      type: $("type").value, amount, category: $("category").value, date, description
+    });
+    save();
+    $("transactionForm").reset();
+    $("date").value = new Date().toISOString().slice(0, 10);
+    refreshMonthOptions(); render();
+  });
+
+  $("monthFilter").addEventListener("change", render);
+
+  $("exportBtn").addEventListener("click", () => {
+    if (!transactions.length) { alert("There are no transactions to export."); return; }
+    const header = ["Date","Type","Description","Category","Amount"];
+    const lines = transactions.map(t => [t.date,t.type,t.description,t.category,t.amount]
+      .map(value => '"' + String(value).replaceAll('"','""') + '"').join(","));
+    const csv = [header.join(","), ...lines].join("\n");
+    const url = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
+    const a = document.createElement("a"); a.href = url; a.download = "my-finances.csv"; a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  refreshMonthOptions();
+  render();
+</script>
+</body>
+</html>
